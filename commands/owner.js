@@ -1,0 +1,98 @@
+import fs from 'fs';
+import { exec } from 'child_process';
+import { C, box } from '../lib/define.js';
+import { usage, targets, digits, sleep, clip, mediaOf, download, toJid, tag } from '../lib/helpers.js';
+import { ring } from '../lib/logger.js';
+import { list } from '../lib/loader.js';
+import makeWASocket, { useMultiFileAuthState, delay } from '@whiskeysockets/baileys';
+import { silent } from '../lib/logger.js';
+
+const c = C('OWNER');
+const own = { ownerOnly: true };
+let cwd = process.cwd();
+const sh = (cmd) => new Promise((res) => exec(cmd, { cwd, timeout: 20000, maxBuffer: 1 << 20 }, (e, o, er) => res(clip((o || '') + (er || '') + (e && !o && !er ? e.message : '') || '(no output)', 3000))));
+const AsyncFn = Object.getPrototypeOf(async () => {}).constructor;
+
+export default [
+  c('block', 'Block a user', async (x) => {
+    const t = targets(x.msg, x.args)[0] || (!x.isGroup && x.jid);
+    if (!t) return usage(x, '@user');
+    await x.sock.updateBlockStatus(t, 'block'); return x.reply(`🚫 Blocked ${tag(t)}`, { mentions: [t] });
+  }, own),
+  c('unblock', 'Unblock a user', async (x) => {
+    const t = targets(x.msg, x.args)[0] || (!x.isGroup && x.jid);
+    if (!t) return usage(x, '@user');
+    await x.sock.updateBlockStatus(t, 'unblock'); return x.reply('✅ Unblocked.');
+  }, own),
+  c('blocklist', 'List blocked accounts', async (x) => {
+    const l = await x.sock.fetchBlocklist();
+    return x.reply(l.length ? box('BLOCKED', l.map((j) => '+' + digits(j))) : 'Nobody is blocked.');
+  }, own),
+  c('broadcast', 'Message all groups: broadcast confirm <text> (slow, capped at 30)', async (x) => {
+    const groups = Object.keys(await x.sock.groupFetchAllParticipating()).slice(0, 30);
+    if (x.args[0] !== 'confirm' || x.args.length < 2) return x.reply(`📢 Would send to ${groups.length} groups.\nUse: ${x.prefix}broadcast confirm <text>`);
+    const text = `📢 *Broadcast from ${x.settings.ownername}*\n\n${x.args.slice(1).join(' ')}`;
+    let n = 0;
+    for (const g of groups) { await x.sock.sendMessage(g, { text }).then(() => n++).catch(() => {}); await sleep(4000); }
+    return x.reply(`✅ Sent to ${n}/${groups.length} groups.`);
+  }, own),
+  c('eval', 'Run JavaScript (owner only)', async (x) => {
+    if (!x.text) return usage(x, '<code>');
+    try {
+      const r = await new AsyncFn('x', 'sock', 'db', 'process', `return (${x.text})`)(x, x.sock, x.db, process).catch(() => new AsyncFn('x', 'sock', 'db', x.text)(x, x.sock, x.db));
+      return x.reply(clip(typeof r === 'string' ? r : JSON.stringify(r, null, 2) ?? String(r), 3000));
+    } catch (e) { return x.reply(`⚠️ ${e.message}`); }
+  }, own),
+  c('exec', 'Run a shell command (owner only)', async (x) => (x.text ? x.reply('```' + await sh(x.text) + '```') : usage(x, '<command>')), own),
+  c('shell', 'Shell with persistent cwd: shell cd <dir> | <cmd>', async (x) => {
+    if (!x.text) return x.reply(`cwd: ${cwd}`);
+    if (x.text.startsWith('cd ')) {
+      const d = x.text.slice(3).trim();
+      const n = d.startsWith('/') ? d : `${cwd}/${d}`;
+      if (!fs.existsSync(n)) return x.reply('No such directory.');
+      cwd = fs.realpathSync(n); return x.reply(`cwd: ${cwd}`);
+    }
+    return x.reply('```' + await sh(x.text) + '```');
+  }, own),
+  c('restart', 'Restart the bot process', async (x) => { await x.reply('♻️ Restarting...'); await x.db.flush(); setTimeout(() => process.exit(0), 800); }, own),
+  c('logs', 'Last log lines', (x) => x.reply('```' + clip(ring.slice(-Math.min(Number(x.args[0]) || 20, 40)).map((l) => l.replace(/"time":\d+,?/, '')).join('\n'), 3500) + '```'), own),
+  c('clearlogs', 'Clear the audit log', (x) => { const n = x.db.data.audit.length; x.db.data.audit = []; x.db.write(); return x.reply(`🧹 Cleared ${n} audit entries.`); }, own),
+  c('pair', 'Get a pairing code for an extra linked session: pair <number>', async (x) => {
+    const n = digits(x.args[0]);
+    if (n.length < 7) return usage(x, '<number with country code>');
+    const { state } = await useMultiFileAuthState(`auth-extra/${n}`);
+    if (state.creds.registered) return x.reply('That number already has a session in auth-extra/.');
+    const s = makeWASocket({ auth: state, logger: silent, printQRInTerminal: false, browser: ['Ubuntu', 'Chrome', '20.0.04'] });
+    await delay(3000);
+    const code = await s.requestPairingCode(n);
+    setTimeout(() => s.end?.(), 120000);
+    return x.reply(`🔑 Code for +${n}: *${code.match(/.{1,4}/g).join('-')}*\nWhatsApp → Linked devices → Link with phone number.\n_Creds are saved in auth-extra/${n}. This process only stores them; it does not run a second bot._`);
+  }, own),
+  c('join', 'Join a group by invite link', async (x) => {
+    const code = x.text.match(/chat\.whatsapp\.com\/([\w-]+)/)?.[1];
+    if (!code) return usage(x, 'https://chat.whatsapp.com/...');
+    await x.sock.groupAcceptInvite(code); return x.reply('✅ Joined.');
+  }, own),
+  c('setbio', 'Set the bot WhatsApp bio', async (x) => { if (!x.text) return usage(x, '<text>'); await x.sock.updateProfileStatus(x.text.slice(0, 139)); return x.reply('✅ Bio updated.'); }, own),
+  c('setwaname', 'Set the bot WhatsApp display name', async (x) => { if (!x.text) return usage(x, '<name>'); await x.sock.updateProfileName(x.text.slice(0, 25)); return x.reply('✅ Name updated.'); }, own),
+  c('setwapp', 'Set the bot WhatsApp picture (reply to an image)', async (x) => {
+    const m = mediaOf(x.msg);
+    if (m?.type !== 'image') return x.reply('Reply to an image.');
+    await x.sock.updateProfilePicture(x.sock.user.id, await download(x.sock, m.msg)); return x.reply('✅ Picture updated.');
+  }, own),
+  c('groups', 'List groups the bot is in', async (x) => {
+    const g = Object.values(await x.sock.groupFetchAllParticipating());
+    return x.reply(g.length ? g.slice(0, 40).map((v, i) => `${i + 1}. ${v.subject} (${v.participants.length})\n   ${v.id}`).join('\n') : 'No groups.');
+  }, own),
+  c('chats', 'Count known users/groups in the database', (x) => x.reply(`👤 Users: ${Object.keys(x.db.data.users).length}\n👥 Groups with settings: ${Object.keys(x.db.data.groups).length}`), own),
+  c('stats', 'Bot statistics', (x) => {
+    const top = Object.entries(x.db.data.users).sort((a, b) => b[1].cmds - a[1].cmds).slice(0, 5);
+    return x.reply(box('STATS', [`Commands: ${list.length}`, `Users: ${Object.keys(x.db.data.users).length}`, `Banned: ${x.db.data.banned.length}`, `Sudo: ${x.db.data.sudo.length}`, `Audit entries: ${x.db.data.audit.length}`, 'Top users:', ...top.map(([n, u]) => `  +${n}: ${u.cmds}`)]));
+  }, own),
+  c('sendto', 'Send a message to a number: sendto <number> <text>', async (x) => {
+    const n = digits(x.args[0]), t = x.args.slice(1).join(' ');
+    if (n.length < 7 || !t) return usage(x, '<number> <text>');
+    await x.sock.sendMessage(toJid(n), { text: t }); return x.reply('✅ Sent.');
+  }, own),
+  c('getid', 'Show chat / user / quoted IDs', (x) => x.reply(`Chat: ${x.jid}\nYou: ${x.sender}${x.quoted?.sender ? `\nQuoted: ${x.quoted.sender}` : ''}`), own),
+];
