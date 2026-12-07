@@ -1,0 +1,28 @@
+{
+  "name": "necta-md",
+  "version": "1.0.0",
+  "description": "NECTA MD - multi-purpose WhatsApp bot by nullforge (Wild Lirt Studio). Power beyond limits.",
+  "type": "module",
+  "main": "index.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node index.js",
+    "validate": "node scripts/validate.js",
+    "backup": "node scripts/backup.js"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "@whiskeysockets/baileys": "^6.7.9",
+    "axios": "^1.7.9",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "lowdb": "^7.0.1",
+    "mongodb": "^6.10.0",
+    "node-cache": "^5.1.2",
+    "pino": "^9.5.0",
+    "qrcode-terminal": "^0.12.0",
+    "sharp": "^0.33.5",
+    "wa-sticker-formatter": "^4.4.2",
+    "yt-search": "^2.12.1"
+  }
+}
