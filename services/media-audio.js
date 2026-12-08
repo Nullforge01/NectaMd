@@ -1,9 +1,10 @@
-import { spawn, spawnSync } from 'child_process';
+import { spawn } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-export const hasFfmpeg = () => spawnSync('ffmpeg', ['-version']).status === 0;
+import { ffmpegBin, hasFfmpeg } from '../lib/bins.js';
+export { hasFfmpeg };
 
 export class MediaError extends Error {
   constructor(m) { super(m); this.userMessage = m; }
@@ -25,12 +26,12 @@ export const FILTERS = {
 };
 
 export async function runFfmpeg(buffer, args, ext = 'mp3', inExt = 'bin') {
-  if (!hasFfmpeg()) throw new MediaError('ffmpeg is not installed on this host. Audio/video conversion needs it (not recommended on Render free tier).');
+  if (!hasFfmpeg()) throw new MediaError('ffmpeg is not available on this host. Run npm install again (it installs ffmpeg-static) or set FFMPEG_PATH.');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'necta-'));
   const inp = path.join(dir, `in.${inExt}`), out = path.join(dir, `out.${ext}`);
   fs.writeFileSync(inp, buffer);
   await new Promise((res, rej) => {
-    const p = spawn('ffmpeg', ['-y', '-i', inp, ...args, out], { stdio: 'ignore' });
+    const p = spawn(ffmpegBin(), ['-y', '-i', inp, ...args, out], { stdio: 'ignore' });
     const t = setTimeout(() => { p.kill('SIGKILL'); rej(new MediaError('Conversion timed out.')); }, 90000);
     p.on('close', (c) => { clearTimeout(t); c === 0 ? res() : rej(new MediaError('ffmpeg could not process that file.')); });
   });

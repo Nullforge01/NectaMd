@@ -1,4 +1,9 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFile } from 'child_process';
 import { http, getJson } from '../lib/helpers.js';
+import { ffmpegBin, hasFfmpeg, ytdlpBin } from '../lib/bins.js';
 
 export class DlError extends Error {
   constructor(m) { super(m); this.userMessage = m; }
@@ -30,8 +35,24 @@ async function tikwm(url, audio) {
   return audio ? { url: d.music, type: 'audio', title: d.title } : { url: d.play, type: 'video', title: d.title };
 }
 
+// Local yt-dlp download -> { url: <file path>, type } (the command reads the file, sends it, then deletes it).
+async function ytdlp(url, audio) {
+  const bin = ytdlpBin();
+  if (!bin) return null;
+  const base = path.join(os.tmpdir(), `necta-dl-${Date.now()}`);
+  const ff = hasFfmpeg();
+  const args = ['--no-playlist', '--no-warnings', '--max-filesize', '60M', '-o', `${base}.%(ext)s`];
+  if (ff) args.push('--ffmpeg-location', ffmpegBin());
+  if (audio) args.push(...(ff ? ['-x', '--audio-format', 'mp3'] : ['-f', 'ba[ext=m4a]/ba']));
+  else args.push('-f', ff ? 'b[ext=mp4][height<=720]/bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/b' : 'b[ext=mp4]/b', ...(ff ? ['--merge-output-format', 'mp4'] : []));
+  args.push(url);
+  await new Promise((res, rej) => execFile(bin, args, { timeout: 150000, maxBuffer: 20 * 1024 * 1024 }, (e, _o, err) => (e ? rej(new Error(String(err || e.message).slice(-200))) : res())));
+  const f = fs.readdirSync(os.tmpdir()).find((n) => n.startsWith(path.basename(base) + '.'));
+  return f ? { url: path.join(os.tmpdir(), f), type: audio ? 'audio' : 'video' } : null;
+}
+
 export async function resolve(url, { audio = false } = {}) {
-  const chain = [() => paid(url)];
+  const chain = [() => paid(url), () => ytdlp(url, audio)];
   if (/tiktok\.com/i.test(url)) chain.push(() => tikwm(url, audio));
   chain.push(() => cobalt(url, audio));
   for (const step of chain) {
