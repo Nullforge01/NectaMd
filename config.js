@@ -27,7 +27,7 @@ export default {
 
   categories: ['AI', 'DOWNLOAD', 'AUDIO', 'LOGO', 'GROUP', 'SETTINGS', 'TOOLS', 'SEARCH', 'GAMES', 'FUN', 'DP', 'UTILITY', 'OWNER', 'MISC', 'DANGEROUS', 'CHANNEL'],
   icons: { AI: '🤖', DOWNLOAD: '📥', AUDIO: '🎧', LOGO: '🎨', GROUP: '👥', SETTINGS: '⚙️', TOOLS: '🧰', SEARCH: '🔎', GAMES: '🎮', FUN: '🎉', DP: '🖼️', UTILITY: '🛠️', OWNER: '👑', MISC: '🎲', DANGEROUS: '☠️', CHANNEL: '📣' },
-  menu: { perPage: 3, image: 'assets/menu-bg.jpg', svg: 'assets/menu-bg.svg' },
+  menu: { perPage: 8, image: 'assets/menu-bg.jpg', svg: 'assets/menu-bg.svg' },
 
   limits: { ratePerMin: 10, cooldown: 3000, aiCooldown: 5000 },
   session: { mode: env('SESSION_MODE', 'disk'), mongoUri: env('MONGO_URI'), dir: './auth' },
