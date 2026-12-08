@@ -4,7 +4,7 @@ import { C, box } from '../lib/define.js';
 import { usage, targets, digits, sleep, clip, mediaOf, download, toJid, tag } from '../lib/helpers.js';
 import { ring } from '../lib/logger.js';
 import { list } from '../lib/loader.js';
-import makeWASocket, { useMultiFileAuthState, delay } from '@whiskeysockets/baileys';
+import { makeWASocket, useMultiFileAuthState, delay } from '../lib/baileys.js';
 import { silent } from '../lib/logger.js';
 
 const c = C('OWNER');

@@ -1,7 +1,7 @@
 import { C } from '../lib/define.js';
 import { usage, mediaOf, download, getBuf, getJson, http, quotedText, digits } from '../lib/helpers.js';
-import { makeSticker, webpToPng, circle, textSticker, sharp } from '../services/media/image.js';
-import { toMp3 } from '../services/media/audio.js';
+import { makeSticker, webpToPng, circle, textSticker, sharp } from '../services/media-image.js';
+import { toMp3 } from '../services/media-audio.js';
 
 const c = C('TOOLS');
 const need = (x, types) => {

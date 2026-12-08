@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { C, box } from '../lib/define.js';
 import { usage, pick, rnd, getJson, getBuf, clip, quotedText, digits, fmtDur } from '../lib/helpers.js';
-import { bannerSvg, fakeChatImage } from '../services/media/logo.js';
+import { bannerSvg, fakeChatImage } from '../services/media-logo.js';
 
 const c = C('MISC');
 const need = (x, u) => { if (!x.text) throw Object.assign(new Error('u'), { userMessage: `Usage: ${x.prefix}${x.name} ${u}` }); return x.text; };
