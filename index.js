@@ -1,4 +1,5 @@
 import './lib/fonts.js';
+import './lib/bins.js';
 import fs from 'fs';
 import { Boom } from '@hapi/boom';
 import {
