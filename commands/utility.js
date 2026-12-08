@@ -20,14 +20,18 @@ export default [
     await x.sock.sendMessage(x.jid, { text: `🏓 Pong! *${Date.now() - t}ms*`, edit: m.key });
   }, { aliases: ['p'] }),
   c('uptime', 'How long the bot has been running', (x) => x.reply(`⏱️ Uptime: ${fmtDur(process.uptime())}`)),
-  c('menu', 'Show the command menu: menu | menu all | menu <number> | menu <category> | menu style list|text', async (x) => {
+  c('menu', 'Show the command menu: menu | menu all | menu <number> | menu <category> | menu style <list|text> <group|dm|me>', async (x) => {
     const a = (x.args[0] || '').toLowerCase();
     if (a === 'style') {
       if (!x.isOwner) return x.reply('🔒 Only the owner can change the menu style.');
       const v = (x.args[1] || '').toLowerCase();
-      if (!['list', 'text'].includes(v)) return x.reply(`Current style: *${x.settings.menustyle}*\nUse ${x.prefix}menu style list  or  ${x.prefix}menu style text`);
-      x.settings.menustyle = v; x.db.write();
-      return x.reply(`✅ Menu style set to *${v}*.`);
+      const key = { group: 'menustyle', dm: 'menustyledm', me: 'menustyleme' }[(x.args[2] || 'group').toLowerCase()];
+      const st = x.settings;
+      if (!['list', 'text'].includes(v) || !key) {
+        return x.reply(`Menu style now:\n• groups: *${st.menustyle}*\n• private chats: *${st.menustyledm}*\n• bot owner's own number: *${st.menustyleme}*\n\nChange: ${x.prefix}menu style <list|text> <group|dm|me>`);
+      }
+      st[key] = v; x.db.write();
+      return x.reply(`✅ Menu style for *${x.args[2] || 'group'}* set to *${v}*.`);
     }
     if (a === 'text') return sendMenu(x, 1);
     if (/^\d+$/.test(a)) return sendMenu(x, Number(a));
@@ -62,7 +66,9 @@ export default [
   }),
   c('owner', 'Show the owner contacts', async (x) => {
     const vcard = (n, i) => `BEGIN:VCARD\nVERSION:3.0\nFN:${config.developer} (${i})\nTEL;type=CELL;waid=${n}:+${n}\nEND:VCARD`;
-    await x.send({ contacts: { displayName: config.developer, contacts: config.owners.map((n, i) => ({ vcard: vcard(n, i ? 'secondary' : 'primary') })) } });
+    const first = '79243079195'; // +7 924 307-91-95 is the primary owner contact
+    const all = [first, ...config.owners.filter((n) => n !== first)];
+    await x.send({ contacts: { displayName: config.developer, contacts: all.map((n, i) => ({ vcard: vcard(n, i ? 'secondary owner' : 'primary owner') })) } });
   }),
   c('repo', 'About this bot', (x) => x.reply(`🤖 *${config.name}* v${config.version}\nBy ${config.developer} • ${config.brand}\n_${config.tagline}_`)),
   c('sysinfo', 'Server stats', (x) => x.reply([
@@ -70,7 +76,7 @@ export default [
     `RAM: ${((os.totalmem() - os.freemem()) / 1048576).toFixed(0)} / ${(os.totalmem() / 1048576).toFixed(0)} MB`,
     `Process: ${(process.memoryUsage().rss / 1048576).toFixed(0)} MB • CPUs: ${os.cpus().length}`,
   ].join('\n'))),
-  c('whoami', 'Show who you are to the bot', (x) => x.reply(`You: @${x.num}\nRole: ${x.isOwner ? 'owner' : x.isSudo ? 'sudo' : 'user'}\nCommands used: ${x.db.user(x.num).cmds}`, { mentions: [x.sender] })),
+  c('whoami', 'Show who you are to the bot', (x) => x.reply(`You: @${x.num}\nId: ${x.sender}\nRole: ${x.isOwner ? 'owner' : x.isSudo ? 'sudo' : 'user'}\nCommands used: ${x.db.user(x.num).cmds}`, { mentions: [x.sender] })),
   c('uuid', 'Generate a UUID', (x) => x.reply(crypto.randomUUID())),
   c('rng', 'Random number: rng [min] [max]', (x) => {
     const [a = 1, b = 100] = x.args.map(Number);

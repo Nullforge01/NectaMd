@@ -4,8 +4,8 @@ import { C, box } from '../lib/define.js';
 import { usage, targets, digits, sleep, clip, mediaOf, download, toJid, tag } from '../lib/helpers.js';
 import { ring } from '../lib/logger.js';
 import { list } from '../lib/loader.js';
-import { makeWASocket, useMultiFileAuthState, delay } from '../lib/baileys.js';
-import { silent } from '../lib/logger.js';
+import config from '../config.js';
+import { startSub, stopSub, listSubs, isOpen, MAX } from '../lib/subsessions.js';
 
 const c = C('OWNER');
 const own = { ownerOnly: true };
@@ -57,17 +57,30 @@ export default [
   c('restart', 'Restart the bot process', async (x) => { await x.reply('♻️ Restarting...'); await x.db.flush(); setTimeout(() => process.exit(0), 800); }, own),
   c('logs', 'Last log lines', (x) => x.reply('```' + clip(ring.slice(-Math.min(Number(x.args[0]) || 20, 40)).map((l) => l.replace(/"time":\d+,?/, '')).join('\n'), 3500) + '```'), own),
   c('clearlogs', 'Clear the audit log', (x) => { const n = x.db.data.audit.length; x.db.data.audit = []; x.db.write(); return x.reply(`🧹 Cleared ${n} audit entries.`); }, own),
-  c('pair', 'Get a pairing code for an extra linked session: pair <number>', async (x) => {
+  c('pair', 'Link your own WhatsApp number: pair <number> | pair stop <number> | pair list', async (x) => {
+    const a = (x.args[0] || '').toLowerCase();
+    if (a === 'list') {
+      if (!x.isSudo) return x.reply('🔒 Owner/sudo only.');
+      const l = listSubs();
+      return x.reply(l.length ? `🔗 Linked sessions (${l.length}/${MAX}):\n` + l.map((s) => `• +${s.number} ${s.connected ? '🟢' : '🟡'}`).join('\n') : `No extra sessions (0/${MAX}).`);
+    }
+    if (a === 'stop') {
+      const n = digits(x.args[1]) || x.num;
+      if (!(x.isSudo || n === x.num)) return x.reply('🔒 You can only unlink your own number.');
+      return x.reply((await stopSub(n)) ? `✅ +${n} was unlinked.` : `No linked session found for +${n}.`);
+    }
+    if (x.sub) return x.reply('ℹ️ Pairing is only available from the main bot.');
+    if (!isOpen() && !x.isSudo) return x.reply('🔒 Pairing is closed right now.');
     const n = digits(x.args[0]);
-    if (n.length < 7) return usage(x, '<number with country code>');
-    const { state } = await useMultiFileAuthState(`auth-extra/${n}`);
-    if (state.creds.registered) return x.reply('That number already has a session in auth-extra/.');
-    const s = makeWASocket({ auth: state, logger: silent, printQRInTerminal: false, browser: ['Ubuntu', 'Chrome', '20.0.04'] });
-    await delay(3000);
-    const code = await s.requestPairingCode(n);
-    setTimeout(() => s.end?.(), 120000);
-    return x.reply(`🔑 Code for +${n}: *${code.match(/.{1,4}/g).join('-')}*\nWhatsApp → Linked devices → Link with phone number.\n_Creds are saved in auth-extra/${n}. This process only stores them; it does not run a second bot._`);
-  }, own),
+    if (n.length < 8 || n.length > 15) return usage(x, '<your number with country code, digits only>   e.g. .pair 263712345678');
+    if (config.owners.includes(n)) return x.reply('ℹ️ That number is already the main bot.');
+    await x.reply('⏳ Getting your pairing code…');
+    try {
+      await startSub(n, (code) => x.reply(
+        `🔑 Pairing code for +${n}:\n\n*${code}*\n\nOn that phone: WhatsApp → Settings → Linked devices → Link a device → *Link with phone number instead*, then enter the code. It expires in about 3 minutes.\n\n⚠️ While linked, this bot server can read and send messages on that account. Unlink any time in Linked devices or with *${x.prefix}pair stop ${n}*.`,
+      ));
+    } catch (e) { return x.reply(`❌ ${e.userMessage || 'Could not start pairing.'}`); }
+  }, { cooldown: 20000 }),
   c('join', 'Join a group by invite link', async (x) => {
     const code = x.text.match(/chat\.whatsapp\.com\/([\w-]+)/)?.[1];
     if (!code) return usage(x, 'https://chat.whatsapp.com/...');
