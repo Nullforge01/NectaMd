@@ -32,15 +32,24 @@ export default [
   c('demote', 'Remove admin rights', part('demote', 'Demoted'), adm),
   c('mute', 'Only admins can send messages', async (x) => { await x.sock.groupSettingUpdate(x.jid, 'announcement'); return x.reply('🔇 Group muted (admins only).'); }, adm),
   c('unmute', 'Everyone can send messages', async (x) => { await x.sock.groupSettingUpdate(x.jid, 'not_announcement'); return x.reply('🔊 Group unmuted.'); }, adm),
-  c('tagall', 'Mention everyone', async (x) => {
-    const { meta } = x.info || await x.group();
-    const ids = meta.participants.map((p) => p.id);
+  c('tagall', 'Mention everyone (admins; ".tagall open" lets all members)', async (x) => {
+    const gs = x.db.group(x.jid), a = (x.args[0] || '').toLowerCase();
+    const info = await x.group();
+    const allowed = info.isAdmin || x.isSudo;
+    if (a === 'open' || a === 'admins') {
+      if (!allowed) return x.reply('🛡️ Only group admins can change this.');
+      gs.opentag = a === 'open'; x.db.write();
+      return x.reply(gs.opentag ? '✅ Everyone can now use tagall and hidetag here.' : '✅ Only admins can use tagall and hidetag here.');
+    }
+    if (!gs.opentag && !allowed) return x.reply('🛡️ Only admins can tag everyone here (it pings every member). An admin can allow all members with *.tagall open*.');
+    const ids = info.meta.participants.map((p) => p.id);
     return x.reply(`📣 *${x.text || 'Attention everyone'}*\n\n${ids.map((j) => '• ' + tag(j)).join('\n')}`, { mentions: ids });
-  }, A),
-  c('hidetag', 'Silently mention everyone', async (x) => {
-    const { meta } = x.info || await x.group();
-    return x.sock.sendMessage(x.jid, { text: x.text || '📣', mentions: meta.participants.map((p) => p.id) });
-  }, A),
+  }, { groupOnly: true }),
+  c('hidetag', 'Silently mention everyone (same access as tagall)', async (x) => {
+    const info = await x.group();
+    if (!x.db.group(x.jid).opentag && !info.isAdmin && !x.isSudo) return x.reply('🛡️ Only admins can use this here.');
+    return x.sock.sendMessage(x.jid, { text: x.text || '📣', mentions: info.meta.participants.map((p) => p.id) });
+  }, { groupOnly: true }),
   c('tagadmins', 'Mention the admins', async (x) => {
     const { admins } = await x.group();
     return x.reply(`🛡️ Admins:\n${admins.map((j) => '• ' + tag(j)).join('\n')}`, { mentions: admins });

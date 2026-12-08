@@ -1,3 +1,4 @@
+import fs from 'fs';
 import { C } from '../lib/define.js';
 import { usage, getBuf, clip } from '../lib/helpers.js';
 import { resolve, mediafire, gdrive, apk, DlError } from '../services/downloaders.js';
@@ -12,7 +13,9 @@ const need = (x, re) => {
 };
 async function deliver(x, r, caption) {
   await x.react('⏳');
-  const buf = await getBuf(r.url, { maxContentLength: MAX, timeout: 90000 });
+  const isFile = !/^https?:/i.test(r.url);
+  const buf = isFile ? fs.readFileSync(r.url) : await getBuf(r.url, { maxContentLength: MAX, timeout: 90000 });
+  if (isFile) fs.rm(r.url, () => {});
   const cap = caption || (r.title ? clip(r.title, 200) : `✅ ${x.settings.botname}`);
   if (r.type === 'audio') await x.send({ audio: buf, mimetype: 'audio/mpeg', fileName: (r.title || 'audio') + '.mp3' });
   else if (r.type === 'image') await x.send({ image: buf, caption: cap });
