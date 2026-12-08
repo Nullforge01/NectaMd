@@ -1,6 +1,6 @@
 import { C } from '../lib/define.js';
 import { usage, pick, rnd, getJson, getBuf, targets, tag, digits } from '../lib/helpers.js';
-import { gifToMp4, hasFfmpeg } from '../services/media/audio.js';
+import { gifToMp4, hasFfmpeg } from '../services/media-audio.js';
 
 const c = C('FUN');
 const who = (x) => { const t = targets(x.msg, x.args); return t.length ? t[0] : null; };

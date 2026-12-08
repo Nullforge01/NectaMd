@@ -1,6 +1,6 @@
 import { C } from '../lib/define.js';
 import { mediaOf, download } from '../lib/helpers.js';
-import { applyEffect, FILTERS, MediaError } from '../services/media/audio.js';
+import { applyEffect, FILTERS, MediaError } from '../services/media-audio.js';
 
 const c = C('AUDIO');
 const fx = (name, desc) =>

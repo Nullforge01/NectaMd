@@ -1,7 +1,7 @@
 import config from '../config.js';
 import { C } from '../lib/define.js';
 import { usage, sleep, mediaOf, download, clip } from '../lib/helpers.js';
-import { cap, resolveChannel, metaOf } from '../services/channels/index.js';
+import { cap, resolveChannel, metaOf } from '../services/channels.js';
 
 const c = C('CHANNEL');
 const own = { ownerOnly: true };

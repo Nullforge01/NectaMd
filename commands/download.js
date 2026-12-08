@@ -1,6 +1,6 @@
 import { C } from '../lib/define.js';
 import { usage, getBuf, clip } from '../lib/helpers.js';
-import { resolve, mediafire, gdrive, apk, DlError } from '../services/downloaders/index.js';
+import { resolve, mediafire, gdrive, apk, DlError } from '../services/downloaders.js';
 import yts from 'yt-search';
 
 const c = C('DOWNLOAD');

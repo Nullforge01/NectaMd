@@ -1,6 +1,6 @@
 import { C } from '../lib/define.js';
 import { usage } from '../lib/helpers.js';
-import { renderLogo, STYLES } from '../services/media/logo.js';
+import { renderLogo, STYLES } from '../services/media-logo.js';
 
 const c = C('LOGO');
 export default Object.keys(STYLES).map((s) =>

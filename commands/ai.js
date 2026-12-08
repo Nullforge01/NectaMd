@@ -1,6 +1,6 @@
 import { C } from '../lib/define.js';
 import { usage, quotedText } from '../lib/helpers.js';
-import { ask, image, firstProvider, AiError } from '../services/ai/index.js';
+import { ask, image, firstProvider, AiError } from '../services/ai.js';
 
 const c = C('AI');
 const prov = (name, provider, desc, model, system) =>
