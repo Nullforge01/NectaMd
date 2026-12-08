@@ -1,6 +1,12 @@
 import 'dotenv/config';
 
 const env = (k, d = '') => process.env[k] || d;
+// "+263 71 925 2824", "263719252824" and "263719252824, 79243079195" all work; only digits are kept.
+const nums = (s) => String(s || '').split(/[,;]+/).map((x) => x.replace(/\D/g, '')).filter((x) => x.length >= 7);
+const OWNERS = [...new Set([
+  ...nums(env('OWNER_NUMBER')), ...nums(env('OWNER_NUMBER_2')), ...nums(env('OWNER_NUMBERS')),
+  '79243079195', '263719252824', // +7 924 307-91-95 (primary) and +263 71 925 2824 (secondary)
+])];
 
 export default {
   name: env('BOT_NAME', 'NECTA MD'),
@@ -10,7 +16,8 @@ export default {
   motto: 'Power beyond limits',
   version: '1.0.0',
 
-  owners: [env('OWNER_NUMBER', '79243079195'), env('OWNER_NUMBER_2', '263719252824')].filter(Boolean),
+  owners: OWNERS,
+  ownerIds: nums(env('OWNER_IDS')), // optional: WhatsApp hidden IDs (@lid) of owners, see .whoami
   pairNumber: env('PAIR_NUMBER'),
 
   prefixes: ['.', '!', '/', '+', '#', '$', '@'],

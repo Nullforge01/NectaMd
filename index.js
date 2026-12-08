@@ -1,9 +1,10 @@
 import './lib/fonts.js';
 import fs from 'fs';
 import { Boom } from '@hapi/boom';
-import makeWASocket, {
+import {
+  makeWASocket,
   DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, useMultiFileAuthState, delay, jidNormalizedUser,
-} from '@whiskeysockets/baileys';
+} from './lib/baileys.js';
 import config from './config.js';
 import db from './lib/database.js';
 import { log, silent } from './lib/logger.js';
@@ -15,6 +16,7 @@ import { ensureAssets } from './lib/assets.js';
 import { getMongo } from './lib/mongo.js';
 import { useMongoAuthState } from './lib/mongo-session.js';
 import { digits } from './lib/helpers.js';
+import { restoreSubs } from './lib/subsessions.js';
 
 const state = { connected: false, sock: null, retries: 0 };
 globalThis.NECTA = state;
@@ -104,6 +106,7 @@ await ensureAssets();
 await loadCommands();
 startHealth(state);
 start().catch((e) => { log.error(e, 'fatal'); process.exit(1); });
+setTimeout(() => restoreSubs().catch((e) => log.error(e, 'restoring extra sessions failed')), 20000);
 
 process.on('unhandledRejection', (e) => log.error(e, 'unhandledRejection'));
 process.on('uncaughtException', (e) => log.error(e, 'uncaughtException'));
