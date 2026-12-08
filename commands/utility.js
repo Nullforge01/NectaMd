@@ -20,7 +20,19 @@ export default [
     await x.sock.sendMessage(x.jid, { text: `🏓 Pong! *${Date.now() - t}ms*`, edit: m.key });
   }, { aliases: ['p'] }),
   c('uptime', 'How long the bot has been running', (x) => x.reply(`⏱️ Uptime: ${fmtDur(process.uptime())}`)),
-  c('menu', 'Show the command menu (paginated)', (x) => sendMenu(x, Number(x.args[0]) || 1), { aliases: ['start'] }),
+  c('menu', 'Show the command menu: menu | menu all | menu <number> | menu <category> | menu style list|text', async (x) => {
+    const a = (x.args[0] || '').toLowerCase();
+    if (a === 'style') {
+      if (!x.isOwner) return x.reply('🔒 Only the owner can change the menu style.');
+      const v = (x.args[1] || '').toLowerCase();
+      if (!['list', 'text'].includes(v)) return x.reply(`Current style: *${x.settings.menustyle}*\nUse ${x.prefix}menu style list  or  ${x.prefix}menu style text`);
+      x.settings.menustyle = v; x.db.write();
+      return x.reply(`✅ Menu style set to *${v}*.`);
+    }
+    if (a === 'text') return sendMenu(x, 1);
+    if (/^\d+$/.test(a)) return sendMenu(x, Number(a));
+    return sendMenu(x, a || undefined);
+  }, { aliases: ['start'] }),
   c('help', 'Help: help <category> or help <command>', (x) => {
     const a = (x.args[0] || '').toLowerCase();
     if (!a) return x.reply(`Use ${x.prefix}menu (${pageCount()} pages) or ${x.prefix}help <category>\nCategories: ${config.categories.map((k) => k.toLowerCase()).join(', ')}`);
