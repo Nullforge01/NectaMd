@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import config from '../config.js';
 import { C } from '../lib/define.js';
 import { usage, fmtDur, rnd, clip, digits, sleep } from '../lib/helpers.js';
-import { sendMenu, helpCategory, pageCount } from '../lib/menu.js';
+import { sendMenu, helpCategory } from '../lib/menu.js';
 import { list } from '../lib/loader.js';
 
 const c = C('UTILITY');
@@ -20,26 +20,10 @@ export default [
     await x.sock.sendMessage(x.jid, { text: `🏓 Pong! *${Date.now() - t}ms*`, edit: m.key });
   }, { aliases: ['p'] }),
   c('uptime', 'How long the bot has been running', (x) => x.reply(`⏱️ Uptime: ${fmtDur(process.uptime())}`)),
-  c('menu', 'Show the command menu: menu | menu all | menu <number> | menu <category> | menu style <list|text> <group|dm|me>', async (x) => {
-    const a = (x.args[0] || '').toLowerCase();
-    if (a === 'style') {
-      if (!x.isOwner) return x.reply('🔒 Only the owner can change the menu style.');
-      const v = (x.args[1] || '').toLowerCase();
-      const key = { group: 'menustyle', dm: 'menustyledm', me: 'menustyleme' }[(x.args[2] || 'group').toLowerCase()];
-      const st = x.settings;
-      if (!['list', 'text'].includes(v) || !key) {
-        return x.reply(`Menu style now:\n• groups: *${st.menustyle}*\n• private chats: *${st.menustyledm}*\n• bot owner's own number: *${st.menustyleme}*\n\nChange: ${x.prefix}menu style <list|text> <group|dm|me>`);
-      }
-      st[key] = v; x.db.write();
-      return x.reply(`✅ Menu style for *${x.args[2] || 'group'}* set to *${v}*.`);
-    }
-    if (a === 'text') return sendMenu(x, 1);
-    if (/^\d+$/.test(a)) return sendMenu(x, Number(a));
-    return sendMenu(x, a || undefined);
-  }, { aliases: ['start'] }),
+  c('menu', 'Show the full command menu (menu <category> for one section)', (x) => sendMenu(x, (x.args[0] || '').toLowerCase()), { aliases: ['start', 'allmenu'] }),
   c('help', 'Help: help <category> or help <command>', (x) => {
     const a = (x.args[0] || '').toLowerCase();
-    if (!a) return x.reply(`Use ${x.prefix}menu (${pageCount()} pages) or ${x.prefix}help <category>\nCategories: ${config.categories.map((k) => k.toLowerCase()).join(', ')}`);
+    if (!a) return x.reply(`Use ${x.prefix}menu for everything, or ${x.prefix}help <category>\nCategories: ${config.categories.map((k) => k.toLowerCase()).join(', ')}`);
     const cmd = x.commands.get(a);
     if (cmd) return x.reply(`*${cmd.name}* [${cmd.category}]\n${cmd.description || ''}${cmd.aliases ? `\nAliases: ${cmd.aliases.join(', ')}` : ''}`);
     return x.reply(helpCategory(x, a));
