@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import { C, box } from '../lib/define.js';
+import * as D from '../lib/fundata.js';
+import { bag } from '../lib/fundata.js';
 import { usage, pick, rnd, getJson, getBuf, clip, quotedText, digits, fmtDur } from '../lib/helpers.js';
 import { bannerSvg, fakeChatImage } from '../services/media-logo.js';
 
@@ -9,6 +11,15 @@ const meme = (s) => encodeURIComponent(s.trim().replace(/_/g, '__').replace(/-/g
 const MORSE = { a: '.-', b: '-...', c: '-.-.', d: '-..', e: '.', f: '..-.', g: '--.', h: '....', i: '..', j: '.---', k: '-.-', l: '.-..', m: '--', n: '-.', o: '---', p: '.--.', q: '--.-', r: '.-.', s: '...', t: '-', u: '..-', v: '...-', w: '.--', x: '-..-', y: '-.--', z: '--..', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.', 0: '-----' };
 const LOREM = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris'.split(' ');
 const ZODIAC = [['Capricorn', 1, 19], ['Aquarius', 2, 18], ['Pisces', 3, 20], ['Aries', 4, 19], ['Taurus', 5, 20], ['Gemini', 6, 20], ['Cancer', 7, 22], ['Leo', 8, 22], ['Virgo', 9, 22], ['Libra', 10, 22], ['Scorpio', 11, 21], ['Sagittarius', 12, 21], ['Capricorn', 12, 31]];
+
+// Online sources go down sometimes: use the offline fallback if there is one, otherwise a friendly message.
+const nextQuote = bag(D.quotes), nextJoke = bag(D.jokes), nextFact = bag(D.facts), nextAdvice = bag(D.fortunes);
+const online = (fn, fallback) => async (x) => {
+  try { return await fn(x); } catch (e) {
+    if (fallback) return fallback(x);
+    throw Object.assign(e, { userMessage: 'That service is not responding right now. Try again in a minute.' });
+  }
+};
 
 export default [
   c('memegen', 'Make a meme: memegen <template> <top> | <bottom> (e.g. drake)', async (x) => {
@@ -51,19 +62,20 @@ export default [
     if (a === 'del') { delete n[k]; x.db.write(); return x.reply('🗑️ Deleted.'); }
     return x.reply(Object.keys(n).length ? `📝 ${Object.keys(n).join(', ')}` : 'No notes yet.');
   }),
-  c('quote', 'Random quote', async (x) => { const q = (await getJson('https://zenquotes.io/api/random'))[0]; return x.reply(`💬 “${q.q}”\n— ${q.a}`); }),
-  c('joke', 'Random joke', async (x) => {
+  c('quote', 'Random quote', online(async (x) => { const q = (await getJson('https://zenquotes.io/api/random'))[0]; return x.reply(`💬 “${q.q}”\n— ${q.a}`); }, (x) => x.reply(`💬 ${nextQuote()}`))),
+  c('joke', 'Random joke', online(async (x) => {
     const d = await getJson('https://v2.jokeapi.dev/joke/Any?safe-mode');
-    return x.reply(d.joke || `${d.setup}\n\n${d.delivery}`);
-  }),
-  c('fact', 'Random fact', async (x) => x.reply(`🧠 ${(await getJson('https://uselessfacts.jsph.pl/api/v2/facts/random')).text}`)),
-  c('advice', 'Random advice', async (x) => x.reply(`💡 ${(await getJson('https://api.adviceslip.com/advice')).slip.advice}`)),
-  c('cat', 'Random cat picture', async (x) => x.send({ image: { url: (await getJson('https://api.thecatapi.com/v1/images/search'))[0].url }, caption: '🐱' })),
-  c('dog', 'Random dog picture', async (x) => x.send({ image: { url: (await getJson('https://dog.ceo/api/breeds/image/random')).message }, caption: '🐶' })),
-  c('meme', 'Random meme', async (x) => {
+    if (!d.joke && !d.setup) throw new Error('empty');
+    return x.reply(`😂 ${d.joke || `${d.setup}\n\n${d.delivery}`}`);
+  }, (x) => x.reply(`😂 ${nextJoke()}`))),
+  c('fact', 'Random fact', online(async (x) => x.reply(`🧠 ${(await getJson('https://uselessfacts.jsph.pl/api/v2/facts/random')).text}`), (x) => x.reply(`🧠 ${nextFact()}`))),
+  c('advice', 'Random advice', online(async (x) => x.reply(`💡 ${(await getJson('https://api.adviceslip.com/advice')).slip.advice}`), (x) => x.reply(`💡 ${nextAdvice()}`))),
+  c('cat', 'Random cat picture', online(async (x) => x.send({ image: { url: (await getJson('https://api.thecatapi.com/v1/images/search'))[0].url }, caption: '🐱' }))),
+  c('dog', 'Random dog picture', online(async (x) => x.send({ image: { url: (await getJson('https://dog.ceo/api/breeds/image/random')).message }, caption: '🐶' }))),
+  c('meme', 'Random meme', online(async (x) => {
     for (let i = 0; i < 3; i++) { const d = await getJson('https://meme-api.com/gimme'); if (!d.nsfw) return x.send({ image: { url: d.url }, caption: d.title }); }
     return x.reply('Could not find a safe meme, try again.');
-  }),
+  })),
   c('weather', 'Weather: weather <city>', async (x) => {
     const d = await getJson(`https://wttr.in/${encodeURIComponent(need(x, '<city>'))}?format=j1`);
     const n = d.current_condition[0], a = d.nearest_area[0];
