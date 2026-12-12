@@ -46,22 +46,26 @@ async function start() {
   sock.ev.on('creds.update', saveCreds);
 
   // headless login: pairing code, no QR needed
+  state.requestMainCode = async () => {
+    if (sock.authState.creds.registered) throw new Error('This bot is already linked.');
+    const number = digits(config.pairNumber || config.owners[0]);
+    if (!number) throw new Error('Set PAIR_NUMBER (or OWNER_NUMBER) in the environment to pair.');
+    const code = await sock.requestPairingCode(number);
+    const pretty = code?.match(/.{1,4}/g)?.join('-') || code;
+    state.pairCode = { code: pretty, number, at: Date.now() };
+    log.info(`PAIRING CODE for ${number}: ${pretty}`);
+    console.log(`\n=== ${config.name} pairing code: ${pretty} ===\nWhatsApp > Linked devices > Link with phone number\n`);
+    return state.pairCode;
+  };
   if (!sock.authState.creds.registered && !state.pairing) {
     state.pairing = true;
-    const number = digits(config.pairNumber || config.owners[0]);
-    if (!number) { log.error('Set PAIR_NUMBER (or OWNER_NUMBER) in the environment to pair.'); process.exit(1); }
     await delay(3000);
-    try {
-      const code = await sock.requestPairingCode(number);
-      const pretty = code?.match(/.{1,4}/g)?.join('-') || code;
-      log.info(`PAIRING CODE for ${number}: ${pretty}`);
-      console.log(`\n=== ${config.name} pairing code: ${pretty} ===\nWhatsApp > Linked devices > Link with phone number\n`);
-    } catch (e) { log.error(e, 'pairing code request failed'); state.pairing = false; }
+    try { await state.requestMainCode(); } catch (e) { log.error(e, 'pairing code request failed'); state.pairing = false; }
   }
 
   sock.ev.on('connection.update', async ({ connection, lastDisconnect }) => {
     if (connection === 'open') {
-      state.connected = true; state.retries = 0; state.pairing = false;
+      state.connected = true; state.retries = 0; state.pairing = false; state.pairCode = null;
       log.info(`${config.name} connected as ${jidNormalizedUser(sock.user.id)}`);
       await autoFollow(sock);
       const o = config.owners[0] && `${config.owners[0]}@s.whatsapp.net`;
@@ -74,7 +78,10 @@ async function start() {
         log.error('Logged out. Clear the session (auth/ or Mongo necta_auth) and pair again.');
         return;
       }
-      const wait = Math.min(30000, 2000 * 2 ** Math.min(state.retries++, 4));
+      // never linked and the code went unused: reconnect with a fresh code (not too fast, WhatsApp rate-limits requests)
+      const unlinked = !sock.authState.creds.registered;
+      if (unlinked) state.pairing = false;
+      const wait = unlinked ? 20000 : Math.min(30000, 2000 * 2 ** Math.min(state.retries++, 4));
       log.warn(`connection closed (${code}); reconnecting in ${wait / 1000}s`);
       setTimeout(() => start().catch((e) => log.error(e, 'restart failed')), wait);
     }
