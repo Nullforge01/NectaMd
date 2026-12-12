@@ -29,15 +29,16 @@ export async function runFfmpeg(buffer, args, ext = 'mp3', inExt = 'bin') {
   if (!hasFfmpeg()) throw new MediaError('ffmpeg is not available on this host. Run npm install again (it installs ffmpeg-static) or set FFMPEG_PATH.');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'necta-'));
   const inp = path.join(dir, `in.${inExt}`), out = path.join(dir, `out.${ext}`);
-  fs.writeFileSync(inp, buffer);
-  await new Promise((res, rej) => {
-    const p = spawn(ffmpegBin(), ['-y', '-i', inp, ...args, out], { stdio: 'ignore' });
-    const t = setTimeout(() => { p.kill('SIGKILL'); rej(new MediaError('Conversion timed out.')); }, 90000);
-    p.on('close', (c) => { clearTimeout(t); c === 0 ? res() : rej(new MediaError('ffmpeg could not process that file.')); });
-  });
-  const buf = fs.readFileSync(out);
-  fs.rmSync(dir, { recursive: true, force: true });
-  return buf;
+  try {
+    fs.writeFileSync(inp, buffer);
+    await new Promise((res, rej) => {
+      const p = spawn(ffmpegBin(), ['-y', '-i', inp, ...args, out], { stdio: 'ignore' });
+      const t = setTimeout(() => { p.kill('SIGKILL'); rej(new MediaError('Conversion timed out.')); }, 90000);
+      p.on('error', () => { clearTimeout(t); rej(new MediaError('ffmpeg could not be started on this host.')); });
+      p.on('close', (c) => { clearTimeout(t); c === 0 ? res() : rej(new MediaError('ffmpeg could not process that file.')); });
+    });
+    return fs.readFileSync(out);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 export const applyEffect = (buf, name) => runFfmpeg(buf, ['-vn', '-af', FILTERS[name], '-c:a', 'libmp3lame', '-b:a', '128k'], 'mp3');
