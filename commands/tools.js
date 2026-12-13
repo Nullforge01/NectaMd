@@ -1,7 +1,7 @@
 import { C } from '../lib/define.js';
 import { usage, mediaOf, download, getBuf, getJson, http, quotedText, digits } from '../lib/helpers.js';
 import { makeSticker, webpToPng, circle, textSticker, sharp } from '../services/media-image.js';
-import { toMp3 } from '../services/media-audio.js';
+import { toMp3, toOpus, hasFfmpeg } from '../services/media-audio.js';
 
 const c = C('TOOLS');
 const need = (x, types) => {
@@ -21,7 +21,9 @@ const FONTS = {
   bold: ['𝗔', '𝗮', '𝟬'], italic: ['𝘈', '𝘢', '0'], mono: ['𝙰', '𝚊', '𝟶'], script: ['𝓐', '𝓪', '0'],
   gothic: ['𝕬', '𝖆', '0'], bubble: ['Ⓐ', 'ⓐ', '⓪'], double: ['𝔸', '𝕒', '𝟘'],
 };
+const GAPS = { C: 'ℂ', H: 'ℍ', N: 'ℕ', P: 'ℙ', Q: 'ℚ', R: 'ℝ', Z: 'ℤ' }; // double-struck capitals live elsewhere in Unicode
 const conv = (t, [A, a, z]) => [...t].map((ch) => {
+  if (A === '𝔸' && GAPS[ch]) return GAPS[ch];
   const k = ch.codePointAt(0);
   if (k >= 65 && k <= 90) return String.fromCodePoint(A.codePointAt(0) + k - 65);
   if (k >= 97 && k <= 122) return String.fromCodePoint(a.codePointAt(0) + k - 97);
@@ -33,10 +35,22 @@ const upload = async (buf, name = 'file.bin') => {
   const f = new FormData();
   f.append('reqtype', 'fileupload');
   f.append('fileToUpload', new Blob([buf]), name);
-  const r = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: f });
-  const t = await r.text();
-  if (!t.startsWith('http')) throw Object.assign(new Error('up'), { userMessage: 'Upload service failed, try again later.' });
-  return t.trim();
+  // catbox first, then two backups
+  try {
+    const t = await (await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: f, signal: AbortSignal.timeout(40000) })).text();
+    if (t.startsWith('http')) return t.trim();
+  } catch { /* next */ }
+  try {
+    const g = new FormData(); g.append('file', new Blob([buf]), name);
+    const t = await (await fetch('https://0x0.st', { method: 'POST', body: g, headers: { 'User-Agent': 'necta-md/1.0' }, signal: AbortSignal.timeout(40000) })).text();
+    if (t.startsWith('http')) return t.trim();
+  } catch { /* next */ }
+  try {
+    const g = new FormData(); g.append('file', new Blob([buf]), name);
+    const j = await (await fetch('https://tmpfiles.org/api/v1/upload', { method: 'POST', body: g, signal: AbortSignal.timeout(40000) })).json();
+    if (j?.data?.url) return j.data.url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+  } catch { /* none left */ }
+  throw Object.assign(new Error('up'), { userMessage: 'All upload services are failing right now. Try again later.' });
 };
 
 export default [
@@ -54,7 +68,10 @@ export default [
     if (/^[a-z]{2}(-[A-Z]{2})?$/.test(x.args[0] || '') && x.args.length > 1) { lang = x.args[0]; t = x.args.slice(1).join(' '); }
     if (!t) return usage(x, '[lang] <text>');
     const buf = await getBuf(`https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang}&q=${encodeURIComponent(t.slice(0, 190))}`);
-    await x.send({ audio: buf, mimetype: 'audio/mpeg', ptt: true });
+    if (hasFfmpeg()) {
+      try { return await x.send({ audio: await toOpus(buf, 'mp3'), mimetype: 'audio/ogg; codecs=opus', ptt: true }); } catch { /* send the mp3 instead */ }
+    }
+    await x.send({ audio: buf, mimetype: 'audio/mpeg', ptt: false });
   }),
   c('font', 'Fancy fonts: font <style> <text> (list shows styles)', (x) => {
     const [s, ...r] = x.args;

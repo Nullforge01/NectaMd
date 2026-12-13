@@ -22,7 +22,14 @@ export default [
     if (!a) return x.reply('Not found.');
     return x.reply(`📚 *${a.title}*\n⭐ ${a.score ?? 'n/a'} • ${a.type} • ${a.chapters ?? '?'} ch • ${a.status}\n\n${clip(a.synopsis || '', 700)}`);
   }),
-  c('movie', 'TV show/movie info (TVmaze)', async (x) => {
+  c('movie', 'Movie / TV info (OMDb with OMDB_KEY, otherwise TVmaze)', async (x) => {
+    if (process.env.OMDB_KEY) {
+      const m = await getJson('https://www.omdbapi.com/', { params: { apikey: process.env.OMDB_KEY, t: q(x) } }).catch(() => null);
+      if (m?.Response === 'True') {
+        const cap = `🎬 *${m.Title}* (${m.Year})\n⭐ IMDb ${m.imdbRating} • ${m.Runtime} • ${m.Genre}\n🎭 ${m.Actors}\n\n${clip(m.Plot || '', 600)}`;
+        return m.Poster && m.Poster !== 'N/A' ? x.send({ image: { url: m.Poster }, caption: cap }) : x.reply(cap);
+      }
+    }
     const s = (await getJson('https://api.tvmaze.com/search/shows', { params: { q: q(x) } }))[0]?.show;
     if (!s) return x.reply('Not found.');
     const cap = `🎬 *${s.name}* (${(s.premiered || '').slice(0, 4)})\n⭐ ${s.rating?.average ?? 'n/a'} • ${(s.genres || []).join(', ')}\n\n${(s.summary || '').replace(/<[^>]+>/g, '').slice(0, 700)}`;

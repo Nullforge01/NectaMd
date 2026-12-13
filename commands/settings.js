@@ -89,10 +89,18 @@ export default [
   toggle('alwaysonline', 'Stay online'),
   toggle('autoviewstatus', 'Auto-view statuses'),
   toggle('anticall', 'Reject incoming calls'),
-  c('botdp', 'Set the bot WhatsApp profile picture (reply to image)', async (x) => {
+  c('botdp', 'Set the bot WhatsApp profile picture (reply to an image, or "botdp default")', async (x) => {
     const m = mediaOf(x.msg);
-    if (m?.type !== 'image') return x.reply('Reply to an image.');
-    await x.sock.updateProfilePicture(x.sock.user.id, await download(x.sock, m.msg));
+    let buf;
+    if ((x.args[0] || '').toLowerCase() === 'default') {
+      const f = new URL('../assets/bot-dp.jpg', import.meta.url);
+      if (!fs.existsSync(f)) return x.reply('The default picture file is missing (assets/bot-dp.jpg).');
+      buf = fs.readFileSync(f);
+    } else {
+      if (m?.type !== 'image') return x.reply('Reply to an image, or send *botdp default* to use the NECTA MD logo.');
+      buf = await download(x.sock, m.msg);
+    }
+    await x.sock.updateProfilePicture(x.sock.user.id, buf);
     return x.reply('✅ Profile picture updated.');
   }, own),
   c('stickerpack', 'Set sticker pack: stickerpack <pack> | <author>', (x) => {

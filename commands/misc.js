@@ -77,9 +77,17 @@ export default [
     return x.reply('Could not find a safe meme, try again.');
   })),
   c('weather', 'Weather: weather <city>', async (x) => {
-    const d = await getJson(`https://wttr.in/${encodeURIComponent(need(x, '<city>'))}?format=j1`);
-    const n = d.current_condition[0], a = d.nearest_area[0];
-    return x.reply(`🌤️ *${a.areaName[0].value}, ${a.country[0].value}*\n${n.weatherDesc[0].value}\n🌡️ ${n.temp_C}°C (feels ${n.FeelsLikeC}°C)\n💧 ${n.humidity}% • 💨 ${n.windspeedKmph} km/h`);
+    const city = need(x, '<city>');
+    try {
+      const d = await getJson(`https://wttr.in/${encodeURIComponent(city)}?format=j1`, { timeout: 12000 });
+      const n = d.current_condition[0], a = d.nearest_area[0];
+      return x.reply(`🌤️ *${a.areaName[0].value}, ${a.country[0].value}*\n${n.weatherDesc[0].value}\n🌡️ ${n.temp_C}°C (feels ${n.FeelsLikeC}°C)\n💧 ${n.humidity}% • 💨 ${n.windspeedKmph} km/h`);
+    } catch { /* backup source below */ }
+    const g = (await getJson('https://geocoding-api.open-meteo.com/v1/search', { params: { name: city, count: 1 } })).results?.[0];
+    if (!g) return x.reply('City not found. Try the city name only, e.g. weather Harare');
+    const w = (await getJson('https://api.open-meteo.com/v1/forecast', { params: { latitude: g.latitude, longitude: g.longitude, current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code' } })).current;
+    const WMO = { 0: 'Clear sky', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Fog', 51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 80: 'Rain showers', 81: 'Rain showers', 82: 'Violent showers', 95: 'Thunderstorm', 96: 'Thunderstorm with hail', 99: 'Thunderstorm with hail' };
+    return x.reply(`🌤️ *${g.name}, ${g.country}*\n${WMO[w.weather_code] || 'Unknown'}\n🌡️ ${w.temperature_2m}°C (feels ${w.apparent_temperature}°C)\n💧 ${w.relative_humidity_2m}% • 💨 ${w.wind_speed_10m} km/h`);
   }),
   c('currency', 'Convert: currency 100 USD ZWL', async (x) => {
     const [amt, from, to] = x.args;
@@ -88,20 +96,27 @@ export default [
     const r = d.rates?.[to.toUpperCase()];
     return x.reply(r ? `💱 ${amt} ${from.toUpperCase()} = *${(Number(amt) * r).toFixed(2)} ${to.toUpperCase()}*` : 'Unknown currency code.');
   }),
-  c('crypto', 'Crypto price: crypto bitcoin', async (x) => {
-    const id = (x.args[0] || 'bitcoin').toLowerCase();
+  c('crypto', 'Crypto price: crypto btc | ethereum | sol', async (x) => {
+    const SYM = { btc: 'bitcoin', eth: 'ethereum', usdt: 'tether', bnb: 'binancecoin', sol: 'solana', xrp: 'ripple', doge: 'dogecoin', ada: 'cardano', ton: 'the-open-network', trx: 'tron', ltc: 'litecoin', dot: 'polkadot', matic: 'matic-network', shib: 'shiba-inu' };
+    const raw = (x.args[0] || 'bitcoin').toLowerCase(), id = SYM[raw] || raw;
     const d = (await getJson('https://api.coingecko.com/api/v3/simple/price', { params: { ids: id, vs_currencies: 'usd', include_24hr_change: true } }))[id];
-    return x.reply(d ? `🪙 ${id}: *$${d.usd.toLocaleString()}* (${d.usd_24h_change?.toFixed(2)}% 24h)` : 'Unknown coin id (use names like bitcoin, ethereum).');
+    const ch = d?.usd_24h_change;
+    return x.reply(d ? `🪙 ${id}: *$${d.usd.toLocaleString()}*${typeof ch === 'number' ? ` (${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch).toFixed(2)}% in 24h)` : ''}` : 'Unknown coin. Try btc, eth, sol, doge or a full name like bitcoin.');
   }),
   c('dictionary', 'Define a word', async (x) => {
     const d = await getJson(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(need(x, '<word>'))}`, { validateStatus: (s) => s < 500 });
     if (!Array.isArray(d)) return x.reply('Word not found.');
     return x.reply(`📚 *${d[0].word}* ${d[0].phonetic || ''}\n${d[0].meanings.slice(0, 2).map((m) => `_${m.partOfSpeech}_: ${m.definitions[0].definition}`).join('\n')}`);
   }),
-  c('translate', 'Translate: translate <lang> <text>', async (x) => {
+  c('translate', 'Translate: translate <lang code> <text> (or reply to a message)', async (x) => {
     const [l, ...r] = x.args, t = r.join(' ') || quotedText(x.msg);
-    if (!l || !t) return usage(x, '<lang code> <text>');
-    const d = await getJson('https://api.mymemory.translated.net/get', { params: { q: t, langpair: `auto|${l}` } });
+    if (!l || !t) return usage(x, '<lang code, e.g. sn, zu, fr, es> <text>');
+    try {
+      const d = await getJson('https://translate.googleapis.com/translate_a/single', { params: { client: 'gtx', sl: 'auto', tl: l, dt: 't', q: t } });
+      const out = d[0].map((p) => p[0]).join('');
+      if (out) return x.reply(`🌍 ${out}${d[2] ? `\n_(from ${d[2]})_` : ''}`);
+    } catch { /* backup below */ }
+    const d = await getJson('https://api.mymemory.translated.net/get', { params: { q: t, langpair: `Autodetect|${l}` } });
     return x.reply(`🌍 ${d.responseData.translatedText}`);
   }),
   c('age', 'Age from birthdate: age 2001-05-17', (x) => {
