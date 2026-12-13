@@ -12,12 +12,12 @@ export class MediaError extends Error {
 
 export const FILTERS = {
   bass: 'equalizer=f=54:width_type=o:width=2:g=18,volume=0.9',
-  nightcore: 'asetrate=44100*1.25,aresample=44100',
+  nightcore: 'aresample=44100,asetrate=44100*1.25,aresample=44100',
   earrape: 'volume=5,acompressor=threshold=-18dB:ratio=9,alimiter=limit=0.9',
   reverse: 'areverse',
   robot: "afftfilt=real='hypot(re,im)*sin(0)':imag='hypot(re,im)*cos(0)':win_size=512:overlap=0.75",
-  chipmunk: 'asetrate=44100*1.6,aresample=44100',
-  deep: 'asetrate=44100*0.75,aresample=44100',
+  chipmunk: 'aresample=44100,asetrate=44100*1.6,aresample=44100',
+  deep: 'aresample=44100,asetrate=44100*0.75,aresample=44100',
   slow: 'atempo=0.7',
   fast: 'atempo=1.5',
   echo: 'aecho=0.8:0.9:1000:0.3',
@@ -42,5 +42,7 @@ export async function runFfmpeg(buffer, args, ext = 'mp3', inExt = 'bin') {
 }
 
 export const applyEffect = (buf, name) => runFfmpeg(buf, ['-vn', '-af', FILTERS[name], '-c:a', 'libmp3lame', '-b:a', '128k'], 'mp3');
+// WhatsApp plays voice notes as Opus in an Ogg file.
+export const toOpus = (buf, inExt = 'bin') => runFfmpeg(buf, ['-vn', '-c:a', 'libopus', '-b:a', '48k', '-ar', '48000', '-ac', '1'], 'ogg', inExt);
 export const toMp3 = (buf) => runFfmpeg(buf, ['-vn', '-c:a', 'libmp3lame', '-b:a', '128k'], 'mp3');
 export const gifToMp4 = (buf) => runFfmpeg(buf, ['-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2'], 'mp4', 'gif');
