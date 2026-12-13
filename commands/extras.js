@@ -58,10 +58,11 @@ export default [
     return x.react('✅');
   }, { sudoOnly: true }),
 
-  dp('dp', 'Get a profile picture: reply, @mention or number (or your own)', async (x) => {
-    const t = targets(x.msg, x.args)[0] || x.sender;
+  dp('dp', 'Get a profile picture: reply, @mention or number (in a private chat: theirs)', async (x) => {
+    // In a private chat, "nobody named" means the person you are chatting with; in a group it means you.
+    const t = targets(x.msg, x.args)[0] || (x.isGroup ? x.sender : x.jid);
     const url = await pictureUrl(x.sock, t);
-    if (!url) return x.reply('❌ No profile picture found (they may have none, or hide it).');
+    if (!url) return x.reply('❌ No profile picture found (they may have none, or their privacy settings hide it).');
     return x.send({ image: { url }, caption: `🖼️ @${digits(t)}`, mentions: [t] });
   }, { aliases: ['getpp', 'pp', 'pfp', 'getdp'], cooldown: 5000 }),
   dp('gdp', 'Get this group\'s profile picture', async (x) => {
@@ -71,7 +72,7 @@ export default [
   }, { groupOnly: true, aliases: ['gpp'] }),
 
   util('profile', 'Your profile card (name, number, role, warns)', async (x) => {
-    const t = targets(x.msg, x.args)[0] || x.sender;
+    const t = targets(x.msg, x.args)[0] || (x.isGroup ? x.sender : x.jid);
     const mine = t === x.sender;
     const n = digits(t);
     const role = config.owners.includes(n) ? '👑 Owner' : x.db.data.sudo.includes(n) ? '🛡️ Sudo' : '👤 User';
